@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { launchPrompt } from './launch';
-import { amount, dayRows, draftBilling, firstDay, hm, money, moneyField, parseMoney, toBilling, toPay, totalFrom, transcriptDirOf, transcriptParser, unionLength, type SessionLog, type Span } from './timelog';
+import { amount, dayRows, draftBilling, firstDay, hm, keyLabel, money, moneyField, parseMoney, toBilling, toKeys, toPay, totalFrom, transcriptDirOf, transcriptParser, unionLength, type SessionLog, type Span } from './timelog';
 
 const dayOf = (t: number) => new Date(t).toISOString().slice(0, 10);
 const T0 = Date.parse('2026-11-18T10:00:00Z');
@@ -103,6 +103,22 @@ describe('dayRows', () => {
 			['С2', 15 * 60_000],
 			['С1', 10 * 60_000],
 		]);
+	});
+	it('исключённые пункты: их время не входит ни в пункт, ни в день; день из одних исключённых не показывается', () => {
+		const a = log('Галерея', { '2026-11-18': part({ '': [span(0, 10)] }), '2026-11-19': part({ '': [span(0, 5)] }) });
+		const b = log('b', { '2026-11-18': part({ С2: [span(5, 15)] }) });
+		const rows = dayRows([a, b], () => undefined, new Set(['title:Галерея']));
+		expect(rows).toHaveLength(1);
+		expect(rows[0]).toMatchObject({ day: '2026-11-18', time: 10 * 60_000, sessions: 1, prompts: 1 });
+		expect(rows[0]?.items.map((i) => i.key)).toEqual(['С2']);
+		expect(dayRows([a, b], () => undefined, new Set(['С2']))[1]?.items.map((i) => [i.key, i.time])).toEqual([['title:Галерея', 10 * 60_000]]);
+	});
+	it('ключи исключённых: название для окна, только строки без повторов', () => {
+		expect(keyLabel('title:Галерея')).toBe('Галерея');
+		expect(keyLabel('title:')).toBe('Без названия');
+		expect(keyLabel('С2')).toBe('С2');
+		expect(toKeys(['С2', 1, 'С2', 'title:a'])).toEqual(['С2', 'title:a']);
+		expect(toKeys({})).toEqual([]);
 	});
 	it('день без работы и запросов не показывается', () => {
 		expect(dayRows([log('a', { '2026-11-18': { tasks: {}, prompts: 0 } })], () => undefined)).toEqual([]);

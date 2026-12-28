@@ -19,6 +19,8 @@ const api: Api = {
 	timeLog: (path) => ipcRenderer.invoke('timeLog', path),
 	billing: (path) => ipcRenderer.invoke('billing', path),
 	setBilling: (path, billing) => ipcRenderer.invoke('setBilling', path, billing),
+	excluded: (path) => ipcRenderer.invoke('excluded', path),
+	setExcluded: (path, keys) => ipcRenderer.invoke('setExcluded', path, keys),
 	onState: (cb) => {
 		const listener = (_e: unknown, state: AppState) => cb(state);
 		ipcRenderer.on('state', listener);

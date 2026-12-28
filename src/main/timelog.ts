@@ -1,7 +1,7 @@
 // Учёт времени Claude Code в проекте: транскрипты сессий в папках проекта (сам проект, worktree, папка-обёртка) в папке projects настроек Claude.
 // Разбор каждого транскрипта хранится в %APPDATA%\Claude Projects\timelog\ до изменения файла. Claude Code удаляет
 // транскрипты старше 30 дней (cleanupPeriodDays), а их разбор остаётся в кеше: прошлые дни не пропадают.
-// Ставка и оплачено проекта лежат рядом с кешем часов, в <папка>.billing.json.
+// Ставка и оплачено проекта лежат рядом с кешем часов, в <папка>.billing.json; пункты, убранные из учёта, — в <папка>.excluded.json.
 import fs from 'node:fs';
 import path from 'node:path';
 import readline from 'node:readline';
@@ -9,7 +9,7 @@ import { app } from 'electron';
 import { RESOLVED_DIR } from '../core/groups';
 import { parseGroup } from '../core/parse';
 import { inDirs } from '../core/sessions';
-import { dayRows, localDay, TIMELOG_VERSION, toBilling, transcriptDirOf, transcriptParser, type Billing, type DayRow, type SessionLog } from '../core/timelog';
+import { dayRows, localDay, TIMELOG_VERSION, toBilling, toKeys, transcriptDirOf, transcriptParser, type Billing, type DayRow, type SessionLog } from '../core/timelog';
 import type { Card } from '../core/types';
 import { listMd, readText, writeAtomic } from './files';
 import { CLAUDE_DIR } from './sessions';
@@ -24,22 +24,28 @@ type Cache = Record<string, Entry>; // путь транскрипта → ра�
 
 const PROJECTS_DIR = path.join(CLAUDE_DIR, 'projects');
 const cacheFile = (root: string) => path.join(app.getPath('userData'), 'timelog', `${transcriptDirOf(root)}.json`);
-const billingFile = (root: string) => path.join(app.getPath('userData'), 'timelog', `${transcriptDirOf(root)}.billing.json`);
+const sideFile = (root: string, kind: string) => path.join(app.getPath('userData'), 'timelog', `${transcriptDirOf(root)}.${kind}.json`);
 
-// Нечитаемый файл, как и кеш часов, не перезаписывается: в нём оплаченная сумма.
-export function loadBilling(root: string): Billing {
-	const text = readText(billingFile(root));
+// Файл рядом с кешем часов; нет файла — null. Нечитаемый файл, как и кеш часов, не перезаписывается: в нём данные пользователя.
+function readSide(root: string, kind: string): unknown {
+	const file = sideFile(root, kind);
+	const text = readText(file);
 	try {
-		return toBilling(text === null ? null : JSON.parse(text));
+		return text === null ? null : JSON.parse(text);
 	} catch (e) {
-		throw new Error(`файл ${billingFile(root)} не читается (${(e as Error).message}). Приложение его не перезапишет: исправьте или удалите файл`);
+		throw new Error(`файл ${file} не читается (${(e as Error).message}). Приложение его не перезапишет: исправьте или удалите файл`);
 	}
 }
 
-export function saveBilling(root: string, billing: unknown) {
-	loadBilling(root);
-	writeAtomic(billingFile(root), JSON.stringify(toBilling(billing), null, '\t') + '\n');
+function writeSide(root: string, kind: string, data: unknown) {
+	readSide(root, kind);
+	writeAtomic(sideFile(root, kind), JSON.stringify(data, null, '\t') + '\n');
 }
+
+export const loadBilling = (root: string): Billing => toBilling(readSide(root, 'billing'));
+export const saveBilling = (root: string, billing: unknown) => writeSide(root, 'billing', toBilling(billing));
+export const loadExcluded = (root: string): string[] => toKeys(readSide(root, 'excluded'));
+export const saveExcluded = (root: string, keys: unknown) => writeSide(root, 'excluded', toKeys(keys));
 
 // Файл кеша читается один раз за запуск приложения, дальше кеш живёт в памяти.
 // В кеше история дней, транскрипты которых уже удалены: нечитаемый файл не перезаписывается пустым кешем, подсчёт останавливается с ошибкой.
@@ -112,6 +118,7 @@ async function compute(root: string, dirs: string[], open: Card[]): Promise<DayR
 	return dayRows(
 		Object.values(cache).flatMap((e) => (e.own && e.log ? [e.log] : [])),
 		(id) => titles.get(id),
+		new Set(loadExcluded(root)),
 	);
 }
 

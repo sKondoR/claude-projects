@@ -40,5 +40,7 @@ export interface Api {
 	timeLog(path: string): Promise<DayRow[]>; // время Claude Code в проекте и его worktree по дням, новые сверху
 	billing(path: string): Promise<Billing>; // ставка и оплачено проекта
 	setBilling(path: string, billing: Billing): Promise<void>;
+	excluded(path: string): Promise<string[]>; // ключи пунктов учёта времени, убранных пользователем: номер задачи или title:<название сессии>
+	setExcluded(path: string, keys: string[]): Promise<void>;
 	onState(cb: (state: AppState) => void): () => void;
 }

@@ -1,8 +1,9 @@
 <script lang="ts">
 	// Панель учёта времени: выезжает справа на пол-окна под полосой вкладок: вкладки и кнопка часов остаются доступны. Строка — день: время работы и задачи дня.
 	// Ставка и оплачено проекта: итоги показывают сумму за время, «К оплате» — сумма за всё время минус оплачено.
+	// Щелчок по пункту дня показывает корзину: пункт (задача или сессия без задачи) уходит из учёта во все дни, и будущие тоже.
 	import { fade, fly } from 'svelte/transition';
-	import { amount, draftBilling, firstDay, hm, money, moneyField, NO_BILLING, parseMoney, toPay, totalFrom, unit, type Billing, type DayRow } from '../../core/timelog';
+	import { amount, draftBilling, firstDay, hm, keyLabel, money, moneyField, NO_BILLING, parseMoney, toPay, totalFrom, unit, type Billing, type DayRow } from '../../core/timelog';
 
 	let { root, name, top, onClose }: { root: string; name: string; top: number; onClose: () => void } = $props();
 
@@ -14,6 +15,8 @@
 	let billingError = $state('');
 	let rateText = $state('');
 	let paidText = $state('');
+	let excluded = $state<string[]>([]);
+	let selected = $state(''); // день|ключ пункта с корзиной
 
 	// Смена вкладки при открытой панели — подсчёт для нового проекта; ответ по прежнему проекту отбрасывается.
 	$effect(() => {
@@ -24,8 +27,14 @@
 		show(NO_BILLING);
 		billingLoaded = false;
 		billingError = '';
+		excluded = [];
+		selected = '';
 		window.api.timeLog(path).then(
 			(r) => !stale && (rows = r),
+			(e: Error) => !stale && (error = e.message),
+		);
+		window.api.excluded(path).then(
+			(k) => !stale && (excluded = k),
 			(e: Error) => !stale && (error = e.message),
 		);
 		window.api.billing(path).then(
@@ -51,6 +60,21 @@
 	}
 	// Пока поле не сохранено, суммы считаются по введённому числу.
 	const shown = $derived(draftBilling(billing, rateText, paidText));
+	// Новый список исключённых — и пересчёт дней без этих пунктов.
+	async function setExcluded(keys: string[]) {
+		const path = root;
+		selected = '';
+		try {
+			await window.api.setExcluded(path, keys);
+			const r = await window.api.timeLog(path);
+			if (path !== root) return;
+			excluded = keys;
+			rows = r;
+		} catch (e) {
+			if (path === root) error = (e as Error).message;
+		}
+	}
+
 	const enterSaves = (e: KeyboardEvent) => e.key === 'Enter' && (e.currentTarget as HTMLInputElement).blur();
 
 	// Периоды итогов: последние n дней вместе с сегодняшним; без n — всё время.
@@ -78,7 +102,7 @@
 	</header>
 	<p class="about">
 		По транскриптам Claude Code на этом компьютере, в проекте и его worktree. <b>Время работы</b> — Claude отвечает и работает с инструментами, а ваши паузы до 5 мин тоже входят.
-		Время по часам: параллельные сессии считаются один раз. Задача — по отметке «в работе» или кнопке «В работу», иначе название сессии.
+		Время по часам: параллельные сессии считаются один раз. Задача — по отметке «в работе» или кнопке «В работу», иначе название сессии. Щелчок по задаче дня показывает корзину: задача уходит из учёта во все дни.
 	</p>
 
 	{#if error}
@@ -107,6 +131,14 @@
 			{/if}
 			{#if billingError}<span class="err">Ставка: {billingError}</span>{/if}
 		</div>
+		{#if excluded.length}
+			<p class="excluded">
+				Не учитываются:
+				{#each excluded as key (key)}
+					<button title="Снова учитывать" onclick={() => setExcluded(excluded.filter((k) => k !== key))}>{keyLabel(key)} ↺</button>
+				{/each}
+			</p>
+		{/if}
 		<div class="scroll">
 			<table>
 				<thead>
@@ -121,8 +153,18 @@
 							<td>
 								<ul>
 									{#each r.items as it (it.key)}
+										{@const sel = `${r.day}|${it.key}`}
 										<li>
-											{#if it.id}<b class="id">{it.id}</b>{/if}<span class="title" class:session={!it.id} title={it.title}>{it.title}</span><span class="t">{hm(it.time)}</span>
+											<button class="pick" aria-pressed={selected === sel} onclick={() => (selected = selected === sel ? '' : sel)}>
+												{#if it.id}<b class="id">{it.id}</b>{/if}<span class="title" class:session={!it.id} title={it.title}>{it.title}</span><span class="t">{hm(it.time)}</span>
+											</button>
+											{#if selected === sel}
+												<button class="icon-btn drop" title="Не учитывать: убрать из времени во все дни" aria-label="Не учитывать {it.id || it.title}" onclick={() => setExcluded([...excluded, it.key])}>
+													<svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"
+														><path d="M2.5 4h11M6.5 4V2.5h3V4M4 4l.7 9.5h6.6L12 4M6.8 6.5v4.5M9.2 6.5v4.5" /></svg
+													>
+												</button>
+											{/if}
 										</li>
 									{/each}
 								</ul>

@@ -217,7 +217,14 @@ h1 { font-family: var(--display); font-weight: 400; font-size: 1.8rem; line-heig
 /* Полоса под временем работы: доля от самого долгого дня */
 .timelog .bar { display: block; height: 3px; margin-top: 3px; margin-left: auto; min-width: 2px; background: var(--accent); border-radius: 2px; }
 .timelog ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
-.timelog li { display: flex; gap: 8px; align-items: baseline; min-width: 0; }
+.timelog li { display: flex; gap: 4px; align-items: center; min-width: 0; }
+/* Пункт дня — кнопка: щелчок показывает корзину «Не учитывать» */
+.timelog li .pick { all: unset; flex: 1; min-width: 0; display: flex; gap: 8px; align-items: baseline; padding: 0 4px; margin: 0 -4px; border-radius: var(--r-sm); cursor: pointer; }
+.timelog li .pick:hover, .timelog li .pick[aria-pressed='true'] { background: var(--faint); }
+.timelog li .drop { width: 22px; height: 22px; color: var(--hi); }
+.timelog .excluded { margin: 0 20px 12px; font-size: 12.5px; color: var(--muted); display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: baseline; }
+.timelog .excluded button { all: unset; cursor: pointer; color: var(--fg); border-bottom: 1px dashed var(--line); }
+.timelog .excluded button:hover { color: var(--accent); }
 .timelog li .id { font-family: var(--mono); font-size: 12px; font-weight: 600; color: var(--accent); white-space: nowrap; }
 .timelog li .title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .timelog li .title.session { color: var(--muted); font-style: italic; }

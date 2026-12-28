@@ -151,22 +151,34 @@ export function unionLength(spans: Span[]): number {
 	return total;
 }
 
+// Ключ строки дня: номер задачи; сессии без задачи с одним названием — одна строка, например продолжение сессии после перезапуска.
+const itemKey = (id: string, title: string) => id || `title:${title}`;
+
+// Название исключённого пункта для окна: номер задачи или название сессии.
+export const keyLabel = (key: string) => (key.startsWith('title:') ? key.slice('title:'.length) || 'Без названия' : key);
+
+// Список исключённых пунктов из окна или файла: только строки, без повторов.
+export const toKeys = (x: unknown): string[] => (Array.isArray(x) ? [...new Set(x.filter((k): k is string => typeof k === 'string'))] : []);
+
 // Строки по дням, новые сверху. titleOf — суть задачи по номеру; нет задачи в файлах — пусто.
 // Время дня и время задачи — по часам: время параллельных сессий считается один раз.
 // Если задачи дня шли параллельно, сумма их времени больше времени дня.
-export function dayRows(logs: SessionLog[], titleOf: (id: string) => string | undefined): DayRow[] {
+// excluded — ключи пунктов, которые пользователь убрал из учёта: их время не входит ни в пункт, ни в день.
+export function dayRows(logs: SessionLog[], titleOf: (id: string) => string | undefined, excluded: ReadonlySet<string> = new Set()): DayRow[] {
 	type Item = Omit<DayItem, 'time'> & { spans: Span[] };
 	const rows = new Map<string, { day: string; sessions: number; prompts: number; spans: Span[]; items: Map<string, Item> }>();
 	for (const log of logs) {
 		for (const [day, part] of Object.entries(log.days)) {
+			const tasks = Object.entries(part.tasks).filter(([id]) => !excluded.has(itemKey(id, log.title)));
+			// Вся работа сессии в этот день — в исключённых пунктах: сессия и её запросы дню не идут.
+			if (!tasks.length && Object.keys(part.tasks).length) continue;
 			let row = rows.get(day);
 			if (!row) rows.set(day, (row = { day, sessions: 0, prompts: 0, spans: [], items: new Map() }));
 			row.sessions++;
 			row.prompts += part.prompts;
-			for (const [id, spans] of Object.entries(part.tasks)) {
+			for (const [id, spans] of tasks) {
 				row.spans.push(...spans);
-				// Сессии без задачи с одним названием — одна строка: например, продолжение сессии после перезапуска.
-				const key = id || `title:${log.title}`;
+				const key = itemKey(id, log.title);
 				let item = row.items.get(key);
 				if (!item) row.items.set(key, (item = { key, id, title: id ? (titleOf(id) ?? '') : log.title || 'Без названия', spans: [] }));
 				item.spans.push(...spans);
