@@ -17,6 +17,8 @@ const api: Api = {
 	launch: (path, id) => ipcRenderer.invoke('launch', path, id),
 	toMain: (path, worktree) => ipcRenderer.invoke('toMain', path, worktree),
 	timeLog: (path) => ipcRenderer.invoke('timeLog', path),
+	billing: (path) => ipcRenderer.invoke('billing', path),
+	setBilling: (path, billing) => ipcRenderer.invoke('setBilling', path, billing),
 	onState: (cb) => {
 		const listener = (_e: unknown, state: AppState) => cb(state);
 		ipcRenderer.on('state', listener);

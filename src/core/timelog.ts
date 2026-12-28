@@ -202,6 +202,50 @@ export function firstDay(n: number, now = Date.now()): string {
 // Сумма строк с дня from; пустой from — за всё время.
 export const totalFrom = (rows: DayRow[], from = '') => rows.filter((r) => r.day >= from).reduce((s, r) => s + r.time, 0);
 
+// Оплата проекта: ставка за час и уже оплаченная сумма. Валюта — тысячи рублей (т.р.) или доллары: ставка в т.р./ч или $/ч, суммы в т.р. или $.
+export interface Billing {
+	currency: 'rub' | 'usd';
+	rate: number;
+	paid: number;
+}
+
+export const NO_BILLING: Billing = { currency: 'rub', rate: 0, paid: 0 };
+
+export const unit = (b: Billing) => (b.currency === 'rub' ? 'т.р.' : '$');
+
+// Сумма за время ms по ставке.
+export const amount = (ms: number, b: Billing) => (ms / 3_600_000) * b.rate;
+
+export const money = (n: number, b: Billing) => `${n.toLocaleString('ru-RU', { maximumFractionDigits: 2 })} ${unit(b)}`;
+
+// Оплата из окна или файла настроек: неверные поля — как без оплаты.
+export function toBilling(x: unknown): Billing {
+	const o = (x ?? {}) as Record<string, unknown>;
+	const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? v : 0);
+	return { currency: o.currency === 'usd' ? 'usd' : 'rub', rate: num(o.rate), paid: num(o.paid) };
+}
+
+// Остаток к оплате за время ms; меньше нуля — переплата. Округлён до копейки или цента, как в суммах:
+// иначе дробная погрешность даёт «Переплата 0» при оплате ровно суммы.
+export const toPay = (ms: number, b: Billing) => Math.round((amount(ms, b) - b.paid) * 100) / 100 || 0; // -0 — тоже 0
+
+// Число из поля ввода: цифры, пробелы и одна запятая или точка; пусто — 0; иначе null.
+export function parseMoney(text: string): number | null {
+	const t = text.replace(/\s/g, '');
+	if (!t) return 0;
+	return /^(\d+([.,]\d*)?|[.,]\d+)$/.test(t) ? Number(t.replace(',', '.')) : null;
+}
+
+// Число в поле ввода — с запятой, как в суммах; 0 — пустое поле.
+export const moneyField = (n: number) => (n ? String(n).replace('.', ',') : '');
+
+// Оплата по полям ввода: неверное число — сохранённое значение.
+export const draftBilling = (saved: Billing, rateText: string, paidText: string): Billing => ({
+	...saved,
+	rate: parseMoney(rateText) ?? saved.rate,
+	paid: parseMoney(paidText) ?? saved.paid,
+});
+
 export function hm(ms: number): string {
 	const m = Math.round(ms / 60_000);
 	return `${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')}`;

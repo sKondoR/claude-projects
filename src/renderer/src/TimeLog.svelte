@@ -1,12 +1,19 @@
 <script lang="ts">
 	// Панель учёта времени: выезжает справа на пол-окна под полосой вкладок: вкладки и кнопка часов остаются доступны. Строка — день: время работы и задачи дня.
+	// Ставка и оплачено проекта: итоги показывают сумму за время, «К оплате» — сумма за всё время минус оплачено.
 	import { fade, fly } from 'svelte/transition';
-	import { firstDay, hm, totalFrom, type DayRow } from '../../core/timelog';
+	import { amount, draftBilling, firstDay, hm, money, moneyField, NO_BILLING, parseMoney, toPay, totalFrom, unit, type Billing, type DayRow } from '../../core/timelog';
 
 	let { root, name, top, onClose }: { root: string; name: string; top: number; onClose: () => void } = $props();
 
 	let rows = $state<DayRow[] | null>(null);
 	let error = $state('');
+	let billing = $state<Billing>(NO_BILLING);
+	// Поля неактивны, пока ставка не прочитана: иначе сохранение затёрло бы её пустой.
+	let billingLoaded = $state(false);
+	let billingError = $state('');
+	let rateText = $state('');
+	let paidText = $state('');
 
 	// Смена вкладки при открытой панели — подсчёт для нового проекта; ответ по прежнему проекту отбрасывается.
 	$effect(() => {
@@ -14,12 +21,37 @@
 		let stale = false;
 		rows = null;
 		error = '';
+		show(NO_BILLING);
+		billingLoaded = false;
+		billingError = '';
 		window.api.timeLog(path).then(
 			(r) => !stale && (rows = r),
 			(e: Error) => !stale && (error = e.message),
 		);
+		window.api.billing(path).then(
+			(b) => {
+				if (stale) return;
+				show(b);
+				billingLoaded = true;
+			},
+			(e: Error) => !stale && (billingError = e.message),
+		);
 		return () => (stale = true);
 	});
+
+	function show(b: Billing) {
+		billing = b;
+		rateText = moneyField(b.rate);
+		paidText = moneyField(b.paid);
+	}
+	// Неверное число не сохраняется: поле возвращается к сохранённому значению.
+	function persist(b: Billing) {
+		show(b);
+		window.api.setBilling(root, $state.snapshot(b)).catch((e: Error) => (billingError = e.message));
+	}
+	// Пока поле не сохранено, суммы считаются по введённому числу.
+	const shown = $derived(draftBilling(billing, rateText, paidText));
+	const enterSaves = (e: KeyboardEvent) => e.key === 'Enter' && (e.currentTarget as HTMLInputElement).blur();
 
 	// Периоды итогов: последние n дней вместе с сегодняшним; без n — всё время.
 	const PERIODS: [string, number | undefined][] = [
@@ -59,8 +91,21 @@
 		<div class="totals">
 			{#each PERIODS as [label, n] (label)}
 				{@const t = totalFrom(rows, n ? firstDay(n) : '')}
-				<div><span>{label}</span><b>{hm(t)}</b></div>
+				<div><span>{label}</span><b>{hm(t)}</b>{#if shown.rate}<em>{money(amount(t, shown), shown)}</em>{/if}</div>
 			{/each}
+		</div>
+		<div class="billing">
+			<label>Ставка <input disabled={!billingLoaded} class:bad={parseMoney(rateText) === null} inputmode="decimal" placeholder="0" bind:value={rateText} onchange={() => persist(shown)} onkeydown={enterSaves} /></label>
+			<select aria-label="Валюта" disabled={!billingLoaded} value={billing.currency} onchange={(e) => persist({ ...shown, currency: e.currentTarget.value as Billing['currency'] })}>
+				<option value="rub">т.р./ч</option>
+				<option value="usd">$/ч</option>
+			</select>
+			<label>Оплачено <input disabled={!billingLoaded} class:bad={parseMoney(paidText) === null} inputmode="decimal" placeholder="0" bind:value={paidText} onchange={() => persist(shown)} onkeydown={enterSaves} /> {unit(shown)}</label>
+			{#if shown.rate}
+				{@const due = toPay(totalFrom(rows), shown)}
+				<span class="due" class:over={due < 0}>{due < 0 ? 'Переплата' : 'К оплате'} <b>{money(Math.abs(due), shown)}</b></span>
+			{/if}
+			{#if billingError}<span class="err">Ставка: {billingError}</span>{/if}
 		</div>
 		<div class="scroll">
 			<table>

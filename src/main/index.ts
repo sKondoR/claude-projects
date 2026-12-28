@@ -31,7 +31,7 @@ import {
 import { branchPr, prState } from './github';
 import { readSessions, SESSIONS_DIR } from './sessions';
 import { loadSettings, saveSettings, type Settings } from './store';
-import { timeLog } from './timelog';
+import { loadBilling, saveBilling, timeLog } from './timelog';
 import { watch } from './watch';
 
 // Эталон правил по умолчанию: папка rules репозитория приложения, из которого его собрали (Q17).
@@ -375,6 +375,10 @@ function ipc() {
 		const p = live.get(root);
 		if (!p) return [];
 		return timeLog(root, sessionDirs(root, p), p.view?.groups.flatMap((g) => g.cards) ?? []);
+	});
+	ipcMain.handle('billing', (_e, root: string) => loadBilling(root));
+	ipcMain.handle('setBilling', (_e, root: string, billing: unknown) => {
+		if (live.has(root)) saveBilling(root, billing);
 	});
 }
 

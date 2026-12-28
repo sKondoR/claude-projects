@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { launchPrompt } from './launch';
-import { dayRows, firstDay, hm, totalFrom, transcriptDirOf, transcriptParser, unionLength, type SessionLog, type Span } from './timelog';
+import { amount, dayRows, draftBilling, firstDay, hm, money, moneyField, parseMoney, toBilling, toPay, totalFrom, transcriptDirOf, transcriptParser, unionLength, type SessionLog, type Span } from './timelog';
 
 const dayOf = (t: number) => new Date(t).toISOString().slice(0, 10);
 const T0 = Date.parse('2026-11-18T10:00:00Z');
@@ -128,4 +128,42 @@ it('hm — часы и минуты', () => {
 
 it('transcriptDirOf — папка транскриптов как у Claude Code, в нижнем регистре', () => {
 	expect(transcriptDirOf('C:\\Users\\kondr\\_projects\\_auction')).toBe('c--users-kondr--projects--auction');
+});
+
+describe('оплата', () => {
+	const rub = { currency: 'rub' as const, rate: 3, paid: 2 };
+	it('сумма — часы на ставку', () => {
+		expect(amount(80 * 60_000, rub)).toBe(4);
+		expect(money(amount(50 * 60_000, rub), rub)).toBe('2,5 т.р.');
+		expect(money(12.345, { ...rub, currency: 'usd' })).toBe('12,35 $');
+	});
+	it('число из поля: запятая, пробелы, пусто, неверное', () => {
+		expect(parseMoney(' 2,5 ')).toBe(2.5);
+		expect(parseMoney('1 500')).toBe(1500);
+		expect(parseMoney('')).toBe(0);
+		expect(parseMoney('-1')).toBeNull();
+		expect(parseMoney('abc')).toBeNull();
+		expect(parseMoney('1e9')).toBeNull();
+		expect(parseMoney('0x10')).toBeNull();
+		expect(parseMoney('1,5,5')).toBeNull();
+		expect(parseMoney('2.')).toBe(2);
+		expect(parseMoney(',5')).toBe(0.5);
+	});
+	it('остаток к оплате: дробная погрешность не даёт переплату', () => {
+		const b = { currency: 'rub' as const, rate: 3.3, paid: 1.1 };
+		expect(amount(20 * 60_000, b) - b.paid).toBeLessThan(0);
+		expect(toPay(20 * 60_000, b)).toBe(0);
+		expect(toPay(20 * 60_000, { ...b, paid: 1.3 })).toBe(-0.2);
+	});
+	it('поля ввода: неверное число — сохранённое значение', () => {
+		expect(draftBilling(rub, '2,5', 'x')).toEqual({ currency: 'rub', rate: 2.5, paid: 2 });
+		expect(draftBilling(rub, '', '-1')).toEqual({ currency: 'rub', rate: 0, paid: 2 });
+		expect(moneyField(2.5)).toBe('2,5');
+		expect(moneyField(0)).toBe('');
+	});
+	it('неверные поля из окна — как без оплаты', () => {
+		expect(toBilling({ currency: 'eur', rate: -1, paid: 'x' })).toEqual({ currency: 'rub', rate: 0, paid: 0 });
+		expect(toBilling(undefined)).toEqual({ currency: 'rub', rate: 0, paid: 0 });
+		expect(toBilling({ currency: 'usd', rate: 40, paid: 100 })).toEqual({ currency: 'usd', rate: 40, paid: 100 });
+	});
 });

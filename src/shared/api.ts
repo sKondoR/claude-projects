@@ -2,7 +2,7 @@
 import type { BoardGroup } from '../core/board';
 import type { Overlap } from '../core/overlap';
 import type { Session } from '../core/sessions';
-import type { DayRow } from '../core/timelog';
+import type { Billing, DayRow } from '../core/timelog';
 import type { WorktreeRef } from '../core/worktrees';
 
 export interface ProjectView {
@@ -38,5 +38,7 @@ export interface Api {
 	launch(path: string, id: string): Promise<string | null>; // вкладка Windows Terminal с claude по задаче; текст ошибки или null
 	toMain(path: string, worktree: string): Promise<string | null>; // влитой worktree — на свежий main origin без ветки; текст ошибки или null
 	timeLog(path: string): Promise<DayRow[]>; // время Claude Code в проекте и его worktree по дням, новые сверху
+	billing(path: string): Promise<Billing>; // ставка и оплачено проекта
+	setBilling(path: string, billing: Billing): Promise<void>;
 	onState(cb: (state: AppState) => void): () => void;
 }
